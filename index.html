@@ -42,6 +42,12 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 .panel{display:none;position:fixed;inset:0;z-index:2;background:#14161f;overflow:auto;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:16px;text-align:center}
 .panel.show{display:flex}
 .steps{text-align:left;line-height:1.8;padding-left:20px}
+#levels,#stages{display:flex;flex-direction:column;align-items:center;gap:8px}
+#stages[hidden]{display:none}
+#menu{gap:8px;overflow:auto;justify-content:safe center}
+#fw{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+#msg{line-height:1.7}
+@media (max-height:500px){#menu{gap:4px}#menu h1{font-size:20px}#menu button{padding:5px;font-size:15px}#levels,#stages{gap:5px}}
 </style>
 </head>
 <body>
@@ -53,8 +59,9 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
   <div style="display:flex;gap:6px"><button id="retry" style="flex:1">リセット</button><button id="reset" style="flex:1">レベル選択</button><button class="fs" style="flex:1">全画面</button></div>
  </div>
 </div>
-<div id="over"><div id="msg"></div><button id="again">もう一度</button><button id="back">レベル選択</button></div>
-<div id="menu" class="show"><h1>ちぢむブロック</h1><div id="ver"></div><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><div id="fsNote"></div></div>
+<canvas id="fw"></canvas>
+<div id="over"><div id="msg"></div><button id="next">次のステージへ</button><button id="again">もう一度</button><button id="back">レベル選択</button></div>
+<div id="menu" class="show"><h1>ちぢむブロック</h1><div id="ver"></div><div id="levels"><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button></div><div id="stages" hidden><div id="lvname"></div><button data-st="1">ステージ1　縮むパズル</button><button data-st="2">ステージ2　ノルマに挑戦</button><button data-st="3">ステージ3　300秒アタック</button><button id="lvback">もどる</button></div><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><div id="fsNote"></div></div>
 <div class="panel" id="installPanel">
   <div class="install-title">＋ ホーム画面に追加する</div>
   <ol class="steps" id="installSteps"></ol>
@@ -64,7 +71,8 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
-const VER='v20';
+const VER='v21';
+const ATTACK=300; // ステージ3の秒数
 const HOLD=60; // ステージ2の1サイズの秒数
 const HOLD10=120; // 最初の10×10は空から始まるので長め
 const holdFor=()=>size()===9?90:HOLD; // 縮んだ後の秒数
@@ -81,11 +89,13 @@ const COL={I:'#e53935',O:'#fdd835',T:'#a044d9',S:'#2eab3a',Z:'#8d5a3b',J:'#1e5bf
 const $=id=>document.getElementById(id), cv=$('cv'), cx=cv.getContext('2d');
 let S, sel=-1, hover=null, cell=30;
 $('ver').textContent='バージョン '+VER;
-const bestKey=()=>'chijimu-best3-'+S.lv;
+const bestKey=()=>`chijimu-v21-${S.lv}-${S.stage}`;
 function getBest(){try{return +localStorage.getItem(bestKey())||0}catch(e){return 0}}
+const clock=t=>{const d=Math.round(t*10);return `${d/600|0}分${((d%600)/10).toFixed(1)}秒`};
+const bestText=()=>{const v=getBest();return S.stage===3?`最高 ${v}列`:v?`最短 ${clock(v)}`:'記録なし'};
 
 function emptyBoard(){return Array.from({length:N},()=>Array(N).fill(null))}
-function fresh(lv){return{lv,g:emptyBoard(),b:{t:0,l:0,b:N,r:N},tray:[],score:0,next:lv?LV[lv].bomb:0,stage:1,count:0,shr:0,time:HOLD,wait:N,over:false,note:''}}
+function fresh(lv,stage=1){return{lv,g:emptyBoard(),b:{t:0,l:0,b:N,r:N},tray:[],score:0,next:lv?LV[lv].bomb:0,stage,count:0,shr:0,time:stage===3?ATTACK:HOLD10,wait:N,lines:0,elapsed:0,over:false,note:''}}
 // レベルごとの出やすさ（書いていない形は1）
 const WEIGHT={easy:{I:2,O:2,S:0.5,Z:0.5},normal:{},hard:{S:2,Z:2}};
 function pick(list){
@@ -167,7 +177,7 @@ function place(i,r,c){
     S.note='💥 ドカン！';
   }else{
     cells(p,r,c).forEach(([y,x])=>S.g[y][x]=p[0]);
-    if(S.stage===2)S.lines=(S.lines||0)+countLines();
+    if(S.stage>1)S.lines=(S.lines||0)+countLines();
     fullLines().forEach(k=>kill.add(k));
   }
   kill.forEach(k=>S.g[k/N|0][k%N]=null);
@@ -176,11 +186,15 @@ function place(i,r,c){
   S.tray[i]=null;sel=-1;
   if(S.stage===1){
     S.count+=kill.size;
-    while(S.stage===1&&S.count>=L().goals[S.shr]){
-      S.count-=L().goals[S.shr];
-      if(S.shr<L().goals.length-1){shrink();S.note='枠が縮んだ！'}
-      else{S.stage=2;S.g=emptyBoard();S.b={t:0,l:0,b:N,r:N};S.shr=0;S.time=HOLD10;S.wait=N;S.lines=0;deal();S.note='ステージ2！ 早く置かないとお邪魔が出るよ'}
+    while(S.count>=L().goals[S.shr]){
+      if(S.shr>=L().goals.length-1)return finish();
+      S.count-=L().goals[S.shr];shrink();S.note='枠が縮んだ！';
     }
+  }else if(S.stage===2&&need()===0){
+    // ノルマを達成したら、秒数に関係なくすぐ次へ
+    if(size()<=L().min)return finish();
+    shrink();S.time=holdFor();S.wait=size();S.lines=0;
+    S.note=`ノルマ達成！ ${size()}×${size()}へ`;
   }
   if(S.tray.every(v=>!v))deal();
   check();draw();
@@ -209,7 +223,42 @@ function check(){
   collapse();
   saveBest();
 }
-function saveBest(){if(S.score>getBest()){try{localStorage.setItem(bestKey(),S.score)}catch(e){}}}
+function saveBest(){
+  // ステージ3は列数が多いほど、1と2はクリアが早いほど良い記録
+  const v=S.stage===3?S.lines:S.clear?Math.round(S.elapsed*10)/10:0, old=getBest();
+  if(v&&(S.stage===3?v>old:!old||v<old)){try{localStorage.setItem(bestKey(),v)}catch(e){}}
+}
+function finish(){
+  S.clear=S.over=true;dragging=false;hover=null;sel=-1;
+  saveBest();fireworks();draw();
+}
+let fwRun=0;
+function fireworks(){
+  const c=$('fw'),g=c.getContext('2d'),me=++fwRun;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  c.width=innerWidth;c.height=innerHeight;
+  const colors=['#ff5252','#ffd740','#69f0ae','#40c4ff','#e040fb','#ffffff'],sparks=[],start=performance.now();
+  let nextAt=0,prev=start;
+  const step=now=>{
+    if(me!==fwRun)return;
+    const t=(now-start)/1000,dt=Math.min(0.05,(now-prev)/1000);prev=now;
+    g.clearRect(0,0,c.width,c.height);
+    if(t<3&&t>=nextAt){
+      nextAt=t+0.3;
+      const x=c.width*(0.15+Math.random()*0.7),y=c.height*(0.15+Math.random()*0.5),color=colors[Math.random()*colors.length|0];
+      for(let i=0;i<48;i++){const a=i/48*Math.PI*2,v=(0.5+Math.random()*0.5)*c.height*0.45;sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,color})}
+    }
+    for(const p of sparks){
+      if(p.life<=0)continue;
+      p.life-=dt*0.8;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.96;p.vy=p.vy*0.96+c.height*0.006;
+      g.globalAlpha=Math.max(0,p.life);g.fillStyle=p.color;g.fillRect(p.x-2,p.y-2,4,4);
+    }
+    g.globalAlpha=1;
+    if(t<4.5)requestAnimationFrame(step);else g.clearRect(0,0,c.width,c.height);
+  };
+  requestAnimationFrame(step);
+}
+function stopFireworks(){fwRun++;const c=$('fw');c.getContext('2d').clearRect(0,0,c.width,c.height)}
 
 function block(g,x,y,s,p){
   g.fillStyle=COL[p];g.fillRect(x+1,y+1,s-2,s-2);
@@ -255,13 +304,21 @@ function drawBoard(){
 }
 function drawInfo(){
   const next=`${size()-1}×${size()-1}`;
+  const warn=`<br>お邪魔まで <b${S.wait<=3?' style="color:#ff5252"':''}>${Math.max(0,Math.ceil(S.wait))}</b>秒`;
+  const left=Math.max(0,Math.ceil(S.time));
   const sub=S.stage===1
-    ?`${S.shr<L().goals.length-1?next+'まで':'クリアまで'} あと<b>${L().goals[S.shr]-S.count}</b>個`
-    :`残り<b>${Math.max(0,Math.ceil(S.time))}</b>秒・${need()?`あと<b>${need()}</b>列`:'<b>ノルマ達成！</b>'}<br>お邪魔まで <b${S.wait<=3?' style="color:#ff5252"':''}>${Math.max(0,Math.ceil(S.wait))}</b>秒`;
-  $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br><span style="display:block;border-bottom:1px solid #343a52">合計 <b>${S.score}</b>個</span>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||'最高 '+getBest()}`;
+    ?`${S.shr<L().goals.length-1?next+'まで':'クリアまで'} あと<b>${S.clear?0:L().goals[S.shr]-S.count}</b>個<br>タイム ${clock(S.elapsed)}`
+    :S.stage===2
+    ?`残り<b>${left}</b>秒・あと<b>${need()}</b>列${warn}`
+    :`残り<b>${left}</b>秒・<b>${S.lines}</b>列${warn}`;
+  $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br><span style="display:block;border-bottom:1px solid #343a52">合計 <b>${S.score}</b>個</span>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||bestText()}`;
   $('over').style.display=S.over&&!fall?'flex':'none';
   $('menu').style.display=S.lv?'none':'flex';
-  $('msg').textContent=S.clear?`🎉 クリア！　合計 ${S.score}個`:S.missed?`時間切れ！　ゲームオーバー　消した数 ${S.score}個`:`ゲームオーバー　消した数 ${S.score}個`;
+  $('next').style.display=S.clear&&S.stage<3?'':'none';
+  const title=S.clear?(S.stage===3?'🎉 終了！':'🎉 クリア！'):S.missed?'時間切れ！ ゲームオーバー':'ゲームオーバー';
+  const result=S.stage===3?`消した列 ${S.lines}列<br>壊した数 ${S.score}個<br>${bestText()}`
+    :`${S.clear?`タイム ${clock(S.elapsed)}<br>`:''}壊した数 ${S.score}個${S.stage===2&&S.prev?`<br>ステージ1＋2で ${S.prev+S.score}個`:''}<br>${bestText()}`;
+  $('msg').innerHTML=`${title}<br>${result}`;
 }
 function drawTray(){
   [...$('tray').children].forEach((el,i)=>{
@@ -300,29 +357,34 @@ addEventListener('pointercancel',()=>{dragging=false;hover=null;drawBoard()});
 let last=Date.now();
 setInterval(()=>{
   const now=Date.now(),dt=Math.min(0.5,(now-last)/1000);last=now;
-  if(!S||!S.lv||S.over||S.stage!==2||document.hidden)return;
+  if(!S||!S.lv||S.over||document.hidden)return;
+  S.elapsed+=dt;
+  if(S.stage===1)return drawInfo();
   S.time-=dt;S.wait=Math.min(S.wait??size(),size())-dt;
   if(S.time<=0){
-    if(need()>0){S.over=true;S.missed=true;dragging=false;hover=null;saveBest();collapse();draw();return}
-    if(size()<=L().min){S.clear=S.over=true;dragging=false;hover=null;saveBest();draw();return}
-    shrink();S.time=holdFor();S.wait=size();S.lines=0;
-    S.note=size()<=L().min?`最小！${QUOTA[size()]}列消せばクリア`:'枠が縮んだ！';check();draw();
+    if(S.stage===3)return finish();
+    S.over=true;S.missed=true;dragging=false;hover=null;saveBest();collapse();draw();
   }else if(S.wait<=0){
     addObstacle();S.wait=size();S.note='お邪魔ブロック！';check();draw();
   }else drawInfo();
 },200);
 
-function begin(lv){fall=null;disarm();S=fresh(lv);deal();sel=-1;draw()}
+function begin(lv,stage=1,prev=0){fall=null;stopFireworks();disarm();S=fresh(lv,stage);S.prev=prev;deal();sel=-1;if(!lv)showLevels();draw()}
+let picked=null;
+function showLevels(){picked=null;$('levels').style.display='';$('stages').hidden=true}
 let armed=0;
 function disarm(){clearTimeout(armed);armed=0;$('retry').textContent='リセット'}
 $('retry').onclick=()=>{
-  if(armed)return begin(S.lv);
+  if(armed)return begin(S.lv,S.stage,S.prev);
   $('retry').textContent='もう一度押す';armed=setTimeout(disarm,2000);
 };
 $('reset').onclick=()=>begin(null);
-$('again').onclick=()=>begin(S.lv);
+$('again').onclick=()=>begin(S.lv,S.stage,S.prev);
+$('next').onclick=()=>begin(S.lv,S.stage+1,S.stage===1?S.score:0);
 $('back').onclick=()=>begin(null);
-document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>begin(b.dataset.lv));
+document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{picked=b.dataset.lv;$('lvname').textContent=LV[picked].name;$('levels').style.display='none';$('stages').hidden=false});
+document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>begin(picked,+b.dataset.st));
+$('lvback').onclick=showLevels;
 function start(d){S=d&&d.g&&'lv' in d?d:fresh(null);if(!S.tray.length)deal();layout()}
 addEventListener('resize',layout);
 window.claude?.hot?.snapshot(()=>S);
