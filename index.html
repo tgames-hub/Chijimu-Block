@@ -54,8 +54,8 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 #menu button[data-lv=normal]{background:#1565c0}
 #menu button[data-lv=hard]{background:#c62828}
 #menu button[data-st]{min-width:260px}
-#menu #lvback,#menu .fs,#menu .rot,#menu #installBtn{min-width:260px}
-#side .rot,#side .fs,#retry,#reset{padding-left:2px;padding-right:2px;font-size:14px;white-space:nowrap}
+#menu #lvback,#menu .fs,#menu #installBtn{min-width:260px}
+#side .fs,#retry,#reset{padding-left:2px;padding-right:2px;font-size:14px;white-space:nowrap}
 #fsNote{padding:0 16px;text-align:center}
 #menu{overflow-y:auto;justify-content:safe center!important}
 #menu>*{flex-shrink:0}
@@ -64,7 +64,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 #menu button[data-st="2"]{background:#7b1fa2}
 #menu button[data-st="3"]{background:#00796b}
 #menu button[data-st="4"]{background:#ad1457}
-#menu #lvback,#menu .fs,#menu .rot,#menu #installBtn{background:transparent;border:2px solid #777f99}
+#menu #lvback,#menu .fs,#menu #installBtn{background:transparent;border:2px solid #777f99}
 </style>
 </head>
 <body>
@@ -73,13 +73,13 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
  <div id="side">
   <div id="info"></div>
   <div id="tray"></div>
-  <div id="ctrl" style="display:flex;gap:6px"><button id="retry" style="flex:1">リセット</button><button id="reset" style="flex:1">レベル選択</button><button class="fs" style="flex:1">全画面</button><button class="rot" style="flex:1">向き：自動</button></div>
+  <div id="ctrl" style="display:flex;gap:6px"><button id="retry" style="flex:1">リセット</button><button id="reset" style="flex:1">レベル選択</button><button class="fs" style="flex:1">全画面</button></div>
  </div>
 </div>
 <canvas id="fw"></canvas>
 <canvas id="ms"></canvas>
 <div id="over"><div id="msg"></div><button id="again">もう一度</button><button id="back">レベル選択</button></div>
-<div id="menu" class="show"><h1>ちぢむブロック</h1><div id="ver"></div><div id="levels"><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button></div><div id="stages" hidden><div id="lvname"></div><button data-st="1">ステージ1　縮むパズル</button><button data-st="2">ステージ2　ノルマに挑戦</button><button data-st="3">ステージ3　300秒アタック</button><button data-st="4">ステージ4　エンドレス</button><button id="lvback">もどる</button></div><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><button class="rot">向き：自動</button><div id="fsNote"></div></div>
+<div id="menu" class="show"><h1>ちぢむブロック</h1><div id="ver"></div><div id="levels"><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button></div><div id="stages" hidden><div id="lvname"></div><button data-st="1">ステージ1　縮むパズル</button><button data-st="2">ステージ2　ノルマに挑戦</button><button data-st="3">ステージ3　300秒アタック</button><button data-st="4">ステージ4　エンドレス</button><button id="lvback">もどる</button></div><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><div id="fsNote"></div></div>
 <div class="panel" id="installPanel">
   <div class="install-title">＋ ホーム画面に追加する</div>
   <ol class="steps" id="installSteps"></ol>
@@ -89,7 +89,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
-const VER='v30';
+const VER='v31';
 const ATTACK=300; // ステージ3の秒数
 const HOLD=60; // ステージ2の1サイズの秒数
 const HOLD10=120; // 最初の10×10は空から始まるので長め
@@ -472,36 +472,6 @@ window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.ho
   const update=()=>{btns.forEach(b=>b.textContent=current()?'全画面をやめる':'全画面');dispatchEvent(new Event('resize'))};
   document.addEventListener('fullscreenchange',update);
   document.addEventListener('webkitfullscreenchange',update);
-})();
-// 画面の向き：自動→横→縦。固定は端末とブラウザが対応している場合だけ
-(function(){
-  const KEY='chijimu-orient', NAME={any:'自動',landscape:'横',portrait:'縦'}, NEXT={any:'landscape',landscape:'portrait',portrait:'any'};
-  const btns=[...document.querySelectorAll('.rot')], note=document.getElementById('fsNote'), so=screen.orientation;
-  let mode='any';try{const v=localStorage.getItem(KEY);if(NAME[v])mode=v}catch(e){}
-  const show=()=>btns.forEach(b=>b.textContent='向き：'+NAME[mode]);
-  const fail=()=>{note.textContent='この端末・ブラウザでは向きを固定できません';mode='any';try{localStorage.setItem(KEY,mode)}catch(e){}btns.forEach(b=>b.textContent='向き：固定不可');setTimeout(show,2500)};
-  // 向きの固定には全画面が必要なので、固定するときは先に全画面にする
-  function enterFull(){
-    const root=document.documentElement, req=root.requestFullscreen||root.webkitRequestFullscreen;
-    if(!req||document.fullscreenElement||document.webkitFullscreenElement)return Promise.resolve();
-    try{return Promise.resolve(req.call(root)).catch(()=>{})}catch(e){return Promise.resolve()}
-  }
-  function apply(){
-    show();
-    if(mode==='any'){try{so&&so.unlock&&so.unlock()}catch(e){}return Promise.resolve()}
-    if(!so||!so.lock)return Promise.reject();
-    try{return so.lock(mode)}catch(e){return Promise.reject(e)}
-  }
-  btns.forEach(b=>b.addEventListener('click',()=>{
-    mode=NEXT[mode];note.textContent='';
-    try{localStorage.setItem(KEY,mode)}catch(e){}
-    if(mode==='any')apply();else enterFull().then(apply).catch(fail);
-  }));
-  // 起動時と全画面の切り替え時にかけ直す（失敗しても設定は残す）
-  const again=()=>apply().catch(()=>{});
-  document.addEventListener('fullscreenchange',again);
-  document.addEventListener('webkitfullscreenchange',again);
-  again();
 })();
 </script>
 <script>
