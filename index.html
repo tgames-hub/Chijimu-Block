@@ -64,16 +64,16 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
-const VER='v13';
-const HOLD=60; // 最小の枠でこの秒数耐えたらクリア
+const VER='v14';
+const HOLD=60; // ステージ2は、どの大きさでもこの秒数
 const LV={
-  easy:{name:'かんたん',goals:[60,40],bomb:30,bombMin:20,sec:45,min:7},
-  normal:{name:'ふつう',goals:[80,60,40],bomb:50,bombMin:30,sec:30,min:6},
-  hard:{name:'むずかしい',goals:[100,90,80,70,60],bomb:80,bombMin:20,sec:20,min:5}};
+  easy:{name:'かんたん',goals:[60,40],bomb:30,bombMin:20,min:7},
+  normal:{name:'ふつう',goals:[80,60,40],bomb:50,bombMin:30,min:6},
+  hard:{name:'むずかしい',goals:[100,90,80,70,60],bomb:80,bombMin:20,min:5}};
 const L=()=>LV[S.lv]||LV.normal;
 const interval=()=>size()<=L().min?L().bombMin:L().bomb;
 const SHAPES={I:[[1,1,1,1]],O:[[1,1],[1,1]],T:[[1,1,1],[0,1,0]],S:[[0,1,1],[1,1,0]],Z:[[1,1,0],[0,1,1]],J:[[1,0,0],[1,1,1]],L:[[0,0,1],[1,1,1]],B:[[1]],Q:[[1,1,1],[1,1,1],[1,1,1]]};
-const COL={I:'#e53935',O:'#fdd835',T:'#a044d9',S:'#2eab3a',Z:'#8d5a3b',J:'#1e5bff',L:'#ff8500',B:'#000000',Q:'#eceff1'};
+const COL={I:'#e53935',O:'#fdd835',T:'#a044d9',S:'#2eab3a',Z:'#8d5a3b',J:'#1e5bff',L:'#ff8500',B:'#000000',Q:'#eceff1',X:'#9e9e9e'};
 const $=id=>document.getElementById(id), cv=$('cv'), cx=cv.getContext('2d');
 let S, sel=-1, hover=null, cell=30;
 $('ver').textContent='バージョン '+VER;
@@ -81,7 +81,7 @@ const bestKey=()=>'chijimu-best3-'+S.lv;
 function getBest(){try{return +localStorage.getItem(bestKey())||0}catch(e){return 0}}
 
 function emptyBoard(){return Array.from({length:N},()=>Array(N).fill(null))}
-function fresh(lv){return{lv,g:emptyBoard(),b:{t:0,l:0,b:N,r:N},tray:[],score:0,next:lv?LV[lv].bomb:0,stage:1,count:0,shr:0,time:lv?LV[lv].sec:0,over:false,note:''}}
+function fresh(lv){return{lv,g:emptyBoard(),b:{t:0,l:0,b:N,r:N},tray:[],score:0,next:lv?LV[lv].bomb:0,stage:1,count:0,shr:0,time:HOLD,wait:N,over:false,note:''}}
 function deal(){
   const k=[...'IOTSZJL'];
   S.tray=[0,1,2].map(()=>k.splice(Math.random()*k.length|0,1)[0]+(Math.random()*4|0));
@@ -95,6 +95,25 @@ function cells(p,r,c){const o=[];shape(p).forEach((row,i)=>row.forEach((v,j)=>{i
 function fits(p,r,c){return cells(p,r,c).every(([y,x])=>inside(y,x)&&(p==='B'||!S.g[y][x]))}
 function canPlace(p){for(let r=S.b.t;r<S.b.b;r++)for(let c=S.b.l;c<S.b.r;c++)if(fits(p,r,c))return true;return false}
 
+function fullLines(){
+  const out=new Set(),{t,l,b,r}=S.b;
+  for(let y=t;y<b;y++)if(S.g[y].slice(l,r).every(v=>v))for(let x=l;x<r;x++)out.add(y*N+x);
+  for(let x=l;x<r;x++){
+    let full=true;for(let y=t;y<b;y++)if(!S.g[y][x])full=false;
+    if(full)for(let y=t;y<b;y++)out.add(y*N+x);
+  }
+  return out;
+}
+function addObstacle(){
+  const free=[];
+  for(let y=S.b.t;y<S.b.b;y++)for(let x=S.b.l;x<S.b.r;x++)if(!S.g[y][x])free.push([y,x]);
+  if(!free.length)return;
+  // できるだけ、列がそろわないマスに出す
+  const safe=free.filter(([y,x])=>{S.g[y][x]='X';const n=fullLines().size;S.g[y][x]=null;return !n});
+  const list=safe.length?safe:free,[y,x]=list[Math.random()*list.length|0];
+  S.g[y][x]='X';
+  const kill=fullLines();kill.forEach(k=>S.g[k/N|0][k%N]=null);S.score+=kill.size;
+}
 function place(i,r,c){
   const p=S.tray[i];
   if(!p||S.over||!fits(p,r,c))return;
@@ -105,14 +124,10 @@ function place(i,r,c){
     S.note='💥 ドカン！';
   }else{
     cells(p,r,c).forEach(([y,x])=>S.g[y][x]=p[0]);
-    const {t,l,b,r:rt}=S.b;
-    for(let y=t;y<b;y++)if(S.g[y].slice(l,rt).every(v=>v))for(let x=l;x<rt;x++)kill.add(y*N+x);
-    for(let x=l;x<rt;x++){
-      let full=true;for(let y=t;y<b;y++)if(!S.g[y][x])full=false;
-      if(full)for(let y=t;y<b;y++)kill.add(y*N+x);
-    }
+    fullLines().forEach(k=>kill.add(k));
   }
   kill.forEach(k=>S.g[k/N|0][k%N]=null);
+  S.wait=size();
   S.score+=kill.size;
   S.tray[i]=null;sel=-1;
   if(S.stage===1){
@@ -120,7 +135,7 @@ function place(i,r,c){
     while(S.stage===1&&S.count>=L().goals[S.shr]){
       S.count-=L().goals[S.shr];
       if(S.shr<L().goals.length-1){shrink();S.note='枠が縮んだ！'}
-      else{S.stage=2;S.g=emptyBoard();S.b={t:0,l:0,b:N,r:N};S.shr=0;S.time=L().sec;deal();S.note='ステージ1クリア！ 次は時間で縮むよ'}
+      else{S.stage=2;S.g=emptyBoard();S.b={t:0,l:0,b:N,r:N};S.shr=0;S.time=HOLD;S.wait=N;deal();S.note='ステージ2！ 早く置かないとお邪魔が出るよ'}
     }
   }
   if(S.tray.every(v=>!v))deal();
@@ -155,6 +170,11 @@ function saveBest(){if(S.score>getBest()){try{localStorage.setItem(bestKey(),S.s
 function block(g,x,y,s,p){
   g.fillStyle=COL[p];g.fillRect(x+1,y+1,s-2,s-2);
   g.fillStyle='#ffffff40';g.fillRect(x+1,y+1,s-2,s*0.18);
+  if(p==='X'){
+    g.save();g.beginPath();g.rect(x+1,y+1,s-2,s-2);g.clip();g.strokeStyle='#111';g.lineWidth=s*0.14;
+    for(let d=-s;d<s;d+=s*0.34){g.beginPath();g.moveTo(x+d,y+s);g.lineTo(x+d+s,y);g.stroke()}
+    g.restore();
+  }
   if(p==='B'){g.strokeStyle='#ff1744';g.lineWidth=Math.max(2,s*0.1);g.strokeRect(x+2,y+2,s-4,s-4);g.font=(s*0.75)+'px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText('💣',x+s/2,y+s/2)}
 }
 function layout(){
@@ -193,7 +213,7 @@ function drawInfo(){
   const next=`${size()-1}×${size()-1}`;
   const sub=S.stage===1
     ?`${S.shr<L().goals.length-1?next+'まで':'クリアまで'} あと<b>${L().goals[S.shr]-S.count}</b>個`
-    :`${size()>L().min?next+'まで':'クリアまで'} あと<b>${Math.max(0,Math.ceil(S.time))}</b>秒`;
+    :`${size()>L().min?next+'まで':'クリアまで'} あと<b>${Math.max(0,Math.ceil(S.time))}</b>秒<br>お邪魔まで <b${S.wait<=3?' style="color:#ff5252"':''}>${Math.max(0,Math.ceil(S.wait))}</b>秒`;
   $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br><span style="display:block;border-bottom:1px solid #343a52">合計 <b>${S.score}</b>個</span>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||'最高 '+getBest()}`;
   $('over').style.display=S.over&&!fall?'flex':'none';
   $('menu').style.display=S.lv?'none':'flex';
@@ -237,11 +257,14 @@ let last=Date.now();
 setInterval(()=>{
   const now=Date.now(),dt=Math.min(0.5,(now-last)/1000);last=now;
   if(!S||!S.lv||S.over||S.stage!==2||document.hidden)return;
-  S.time-=dt;
-  if(S.time>0)return drawInfo();
-  if(size()<=L().min){S.clear=S.over=true;dragging=false;hover=null;saveBest();draw();return}
-  shrink();S.time=size()<=L().min?HOLD:L().sec;
-  S.note=size()<=L().min?`最小！${HOLD}秒耐えればクリア`:'枠が縮んだ！';check();draw();
+  S.time-=dt;S.wait=Math.min(S.wait??size(),size())-dt;
+  if(S.time<=0){
+    if(size()<=L().min){S.clear=S.over=true;dragging=false;hover=null;saveBest();draw();return}
+    shrink();S.time=HOLD;S.wait=size();
+    S.note=size()<=L().min?`最小！${HOLD}秒耐えればクリア`:'枠が縮んだ！';check();draw();
+  }else if(S.wait<=0){
+    addObstacle();S.wait=size();S.note='お邪魔ブロック！';check();draw();
+  }else drawInfo();
 },200);
 
 function begin(lv){fall=null;disarm();S=fresh(lv);deal();sel=-1;draw()}
