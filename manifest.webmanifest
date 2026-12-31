@@ -5,7 +5,7 @@
   "description": "枠が縮んでいくブロックパズル",
   "lang": "ja",
   "dir": "ltr",
-  "start_url": "./",
+  "start_url": "./?home=1",
   "scope": "./",
   "display": "standalone",
   "display_override": [

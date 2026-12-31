@@ -59,6 +59,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
   <div class="install-title">＋ ホーム画面に追加する</div>
   <ol class="steps" id="installSteps"></ol>
   <div class="note" id="installNote"></div>
+  <button class="cta" id="installDone">追加した（ボタンを消す）</button>
   <button class="cta" id="installClose">閉じる</button>
 </div>
 <script>
@@ -355,6 +356,18 @@ window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.ho
     installBtn.classList.remove('show');
     installPanel.classList.remove('show');
   });
+})();
+</script>
+<script>
+// 追加済みと分かったら、ブラウザで開いてもボタンを出さない（二重追加の防止）
+(function(){
+  const KEY='chijimu-installed', $=id=>document.getElementById(id);
+  const hide=()=>$('installBtn').classList.remove('show');
+  const done=()=>{try{localStorage.setItem(KEY,'1')}catch(e){} hide()};
+  try{if(localStorage.getItem(KEY))hide()}catch(e){}
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true||new URLSearchParams(location.search).has('home'))done();
+  addEventListener('appinstalled',done);
+  $('installDone').addEventListener('click',()=>{done();$('installPanel').classList.remove('show');$('menu').classList.add('show')});
 })();
 </script>
 </body>
