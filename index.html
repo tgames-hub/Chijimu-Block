@@ -50,11 +50,11 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
  <div id="side">
   <div id="info"></div>
   <div id="tray"></div>
-  <button id="reset">レベル選択</button>
+  <div style="display:flex;gap:6px"><button id="reset" style="flex:1">レベル選択</button><button class="fs" style="flex:1">全画面</button></div>
  </div>
 </div>
 <div id="over"><div id="msg"></div><button id="again">もう一度</button><button id="back">レベル選択</button></div>
-<div id="menu" class="show"><h1>ちぢむブロック</h1><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button><button class="install show" id="installBtn">＋ ホーム画面に追加</button></div>
+<div id="menu" class="show"><h1>ちぢむブロック</h1><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><div id="fsNote"></div></div>
 <div class="panel" id="installPanel">
   <div class="install-title">＋ ホーム画面に追加する</div>
   <ol class="steps" id="installSteps"></ol>
@@ -213,6 +213,22 @@ function start(d){S=d&&d.g&&'lv' in d?d:fresh(null);if(!S.tray.length)deal();lay
 addEventListener('resize',layout);
 window.claude?.hot?.snapshot(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+<script>
+(function(){
+  const root=document.documentElement, btns=[...document.querySelectorAll('.fs')];
+  const request=root.requestFullscreen||root.webkitRequestFullscreen;
+  const exit=document.exitFullscreen||document.webkitExitFullscreen;
+  const current=()=>document.fullscreenElement||document.webkitFullscreenElement;
+  const fail=()=>{document.getElementById('fsNote').textContent='このブラウザでは全画面にできません';btns.forEach(b=>b.textContent='全画面不可')};
+  btns.forEach(b=>b.addEventListener('click',()=>{
+    if(!request)return fail();
+    try{const p=current()?exit.call(document):request.call(root);p&&p.catch(fail)}catch(e){fail()}
+  }));
+  const update=()=>{btns.forEach(b=>b.textContent=current()?'全画面をやめる':'全画面');dispatchEvent(new Event('resize'))};
+  document.addEventListener('fullscreenchange',update);
+  document.addEventListener('webkitfullscreenchange',update);
+})();
 </script>
 <script>
 (function(){
