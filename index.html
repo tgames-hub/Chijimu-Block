@@ -50,7 +50,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
  <div id="side">
   <div id="info"></div>
   <div id="tray"></div>
-  <div style="display:flex;gap:6px"><button id="reset" style="flex:1">レベル選択</button><button class="fs" style="flex:1">全画面</button></div>
+  <div style="display:flex;gap:6px"><button id="retry" style="flex:1">リセット</button><button id="reset" style="flex:1">レベル選択</button><button class="fs" style="flex:1">全画面</button></div>
  </div>
 </div>
 <div id="over"><div id="msg"></div><button id="again">もう一度</button><button id="back">レベル選択</button></div>
@@ -127,9 +127,22 @@ function shrink(){
   for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!inside(y,x))S.g[y][x]=null;
   if(size()<=L().min)S.next=Math.min(S.next,S.score+L().bombMin);
 }
+let fall=null;
+function collapse(){
+  const parts=[];
+  S.g.forEach((row,r)=>row.forEach((p,c)=>{if(p)parts.push({r,c,p,vx:Math.random()*4-2,vy:-Math.random()*4,wait:Math.random()*0.35,rot:Math.random()*8-4})}));
+  const me=fall={parts,t:0,start:performance.now()};
+  const step=now=>{
+    if(fall!==me)return;
+    me.t=Math.max(0,(now-me.start)/1000);
+    if(me.t<1.6){drawBoard();requestAnimationFrame(step)}else{fall=null;draw()}
+  };
+  requestAnimationFrame(step);
+}
 function check(){
   if(S.tray.some(p=>p&&canPlace(p)))return;
   S.over=true;
+  collapse();
   if(S.score>getBest()){try{localStorage.setItem(bestKey(),S.score)}catch(e){}}
 }
 
@@ -146,9 +159,14 @@ function drawBoard(){
   cx.clearRect(0,0,cell*N,cell*N);
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){
     cx.fillStyle=inside(y,x)?'#2a2f45':'#191c28';cx.fillRect(x*cell+1,y*cell+1,cell-2,cell-2);
-    if(S.g[y][x])block(cx,x*cell,y*cell,cell,S.g[y][x]);
+    if(S.g[y][x]&&!S.over)block(cx,x*cell,y*cell,cell,S.g[y][x]);
   }
   cx.strokeStyle='#fff';cx.lineWidth=3;cx.strokeRect(S.b.l*cell+1.5,S.b.t*cell+1.5,size()*cell-3,(S.b.b-S.b.t)*cell-3);
+  if(fall)fall.parts.forEach(q=>{
+    const t=Math.max(0,fall.t-q.wait);
+    cx.save();cx.translate((q.c+0.5+q.vx*t)*cell,(q.r+0.5+q.vy*t+14*t*t)*cell);cx.rotate(q.rot*t);
+    block(cx,-cell/2,-cell/2,cell,q.p);cx.restore();
+  });
   const p=S.tray[sel];
   if(p&&hover){
     const ok=fits(p,hover.r,hover.c);cx.globalAlpha=ok?0.6:0.25;
@@ -161,7 +179,7 @@ function drawInfo(){
   const sub=S.stage===1?`あと<b>${L().goal-S.count}</b>個壊すと${size()>N-L().shrinks?'縮む':'クリア'}`
     :size()>L().min?`<b>${Math.ceil(S.time)}</b>秒で縮む`:'最小サイズ';
   $('info').innerHTML=`${L().name}・ステージ${S.stage}<br>消した数 <b>${S.score}</b><br>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||'最高 '+getBest()}`;
-  $('over').style.display=S.over?'flex':'none';
+  $('over').style.display=S.over&&!fall?'flex':'none';
   $('menu').style.display=S.lv?'none':'flex';
   $('msg').textContent=`ゲームオーバー　消した数 ${S.score}個`;
 }
@@ -204,7 +222,13 @@ setInterval(()=>{
   if(S.time<=0){shrink();S.time=L().sec;S.note='枠が縮んだ！';check();draw()}else drawInfo();
 },200);
 
-function begin(lv){S=fresh(lv);deal();sel=-1;draw()}
+function begin(lv){fall=null;disarm();S=fresh(lv);deal();sel=-1;draw()}
+let armed=0;
+function disarm(){clearTimeout(armed);armed=0;$('retry').textContent='リセット'}
+$('retry').onclick=()=>{
+  if(armed)return begin(S.lv);
+  $('retry').textContent='もう一度押す';armed=setTimeout(disarm,2000);
+};
 $('reset').onclick=()=>begin(null);
 $('again').onclick=()=>begin(S.lv);
 $('back').onclick=()=>begin(null);
