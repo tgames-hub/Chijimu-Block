@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ちぢむブロック</title>
+<meta name="description" content="枠が縮んでいくブロックパズル">
+<meta name="theme-color" content="#14161f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ちぢむ">
+<meta property="og:title" content="ちぢむブロック">
+<meta property="og:description" content="枠が縮んでいくブロックパズル">
+<meta property="og:type" content="website">
+<meta property="og:image" content="icons/social-1024x512.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="icons/social-1024x512.png">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{background:#14161f;color:#eef;font-family:system-ui,sans-serif;height:100vh;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#app{height:100%;display:flex;gap:12px;padding:8px}
+#boardwrap{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center}
+canvas{touch-action:none;display:block}
+#side{width:min(34vw,260px);display:flex;flex-direction:column;gap:6px;min-height:0}
+#info{font-size:13px;line-height:1.5}
+#info b{font-size:18px}
+#tray{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
+.slot{flex:1;min-height:0;background:#222636;border:3px solid transparent;border-radius:10px;display:flex;align-items:center;justify-content:center;touch-action:none}
+.slot.sel{border-color:#fff}
+button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;padding:8px}
+#over{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center;font-size:20px}
+@media (orientation:portrait){#app{flex-direction:column}#side{width:100%;height:34%}#tray{flex-direction:row}}
+#menu,#over{position:fixed;inset:0;align-items:center;justify-content:center;flex-direction:column;gap:12px}
+#menu{background:#14161f;display:none;z-index:1}
+#menu button,#over button{min-width:220px;font-size:18px;padding:12px}
+.install{display:none}.install.show{display:block}
+.panel{display:none;position:fixed;inset:0;z-index:2;background:#14161f;overflow:auto;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:16px;text-align:center}
+.panel.show{display:flex}
+.steps{text-align:left;line-height:1.8;padding-left:20px}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="boardwrap"><canvas id="cv"></canvas></div>
+ <div id="side">
+  <div id="info"></div>
+  <div id="tray"></div>
+  <button id="reset">レベル選択</button>
+ </div>
+</div>
+<div id="over"><div id="msg"></div><button id="again">もう一度</button><button id="back">レベル選択</button></div>
+<div id="menu" class="show"><h1>ちぢむブロック</h1><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button><button class="install show" id="installBtn">＋ ホーム画面に追加</button></div>
+<div class="panel" id="installPanel">
+  <div class="install-title">＋ ホーム画面に追加する</div>
+  <ol class="steps" id="installSteps"></ol>
+  <div class="note" id="installNote"></div>
+  <button class="cta" id="installClose">閉じる</button>
+</div>
+<script>
+const N=10;
+const LV={
+  easy:{name:'かんたん',goal:100,shrinks:1,bomb:30,bombMin:20,sec:45,min:7},
+  normal:{name:'ふつう',goal:100,shrinks:2,bomb:50,bombMin:30,sec:30,min:6},
+  hard:{name:'むずかしい',goal:80,shrinks:4,bomb:80,bombMin:20,sec:20,min:5}};
+const L=()=>LV[S.lv]||LV.normal;
+const interval=()=>size()<=L().min?L().bombMin:L().bomb;
+const SHAPES={I:[[1,1,1,1]],O:[[1,1],[1,1]],T:[[1,1,1],[0,1,0]],S:[[0,1,1],[1,1,0]],Z:[[1,1,0],[0,1,1]],J:[[1,0,0],[1,1,1]],L:[[0,0,1],[1,1,1]],B:[[1]]};
+const COL={I:'#ff6f91',O:'#4dd4ac',T:'#ffa94d',S:'#748ffc',Z:'#ffe066',J:'#da77f2',L:'#66d9e8',B:'#495057'};
+const $=id=>document.getElementById(id), cv=$('cv'), cx=cv.getContext('2d');
+let S, sel=-1, hover=null, cell=30;
+const bestKey=()=>'chijimu-best3-'+S.lv;
+function getBest(){try{return +localStorage.getItem(bestKey())||0}catch(e){return 0}}
+
+function emptyBoard(){return Array.from({length:N},()=>Array(N).fill(null))}
+function fresh(lv){return{lv,g:emptyBoard(),b:{t:0,l:0,b:N,r:N},tray:[],score:0,next:lv?LV[lv].bomb:0,stage:1,count:0,shr:0,time:lv?LV[lv].sec:0,over:false,note:''}}
+function deal(){
+  const k=[...'IOTSZJL'];
+  S.tray=[0,1,2].map(()=>k.splice(Math.random()*k.length|0,1)[0]+(Math.random()*4|0));
+  if(S.lv&&S.score>=S.next){S.tray[Math.random()*3|0]='B';S.next+=interval()}
+}
+const size=()=>S.b.r-S.b.l;
+function inside(r,c){return r>=S.b.t&&r<S.b.b&&c>=S.b.l&&c<S.b.r}
+function shape(p){let m=SHAPES[p[0]];for(let n=+p[1]||0;n>0;n--)m=m[0].map((_,j)=>m.map(row=>row[j]).reverse());return m}
+function cells(p,r,c){const o=[];shape(p).forEach((row,i)=>row.forEach((v,j)=>{if(v)o.push([r+i,c+j])}));return o}
+function fits(p,r,c){return cells(p,r,c).every(([y,x])=>inside(y,x)&&(p==='B'||!S.g[y][x]))}
+function canPlace(p){for(let r=S.b.t;r<S.b.b;r++)for(let c=S.b.l;c<S.b.r;c++)if(fits(p,r,c))return true;return false}
+
+function place(i,r,c){
+  const p=S.tray[i];
+  if(!p||S.over||!fits(p,r,c))return;
+  S.note='';
+  const kill=new Set();
+  if(p==='B'){
+    for(let y=r-1;y<=r+1;y++)for(let x=c-1;x<=c+1;x++)if(inside(y,x)&&S.g[y][x])kill.add(y*N+x);
+    S.note='💥 ドカン！';
+  }else{
+    cells(p,r,c).forEach(([y,x])=>S.g[y][x]=p[0]);
+    const {t,l,b,r:rt}=S.b;
+    for(let y=t;y<b;y++)if(S.g[y].slice(l,rt).every(v=>v))for(let x=l;x<rt;x++)kill.add(y*N+x);
+    for(let x=l;x<rt;x++){
+      let full=true;for(let y=t;y<b;y++)if(!S.g[y][x])full=false;
+      if(full)for(let y=t;y<b;y++)kill.add(y*N+x);
+    }
+  }
+  kill.forEach(k=>S.g[k/N|0][k%N]=null);
+  S.score+=kill.size;
+  S.tray[i]=null;sel=-1;
+  if(S.stage===1){
+    S.count+=kill.size;
+    while(S.stage===1&&S.count>=L().goal){
+      S.count-=L().goal;
+      if(size()>N-L().shrinks){shrink();S.note='枠が縮んだ！'}
+      else{S.stage=2;S.g=emptyBoard();S.b={t:0,l:0,b:N,r:N};S.shr=0;S.time=L().sec;deal();S.note='ステージ1クリア！ 次は時間で縮むよ'}
+    }
+  }
+  if(S.tray.every(v=>!v))deal();
+  check();draw();
+}
+function shrink(){
+  const b=S.b;
+  if(S.shr++%2===0){b.b--;b.r--}else{b.t++;b.l++}
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!inside(y,x))S.g[y][x]=null;
+  if(size()<=L().min)S.next=Math.min(S.next,S.score+L().bombMin);
+}
+function check(){
+  if(S.tray.some(p=>p&&canPlace(p)))return;
+  S.over=true;
+  if(S.score>getBest()){try{localStorage.setItem(bestKey(),S.score)}catch(e){}}
+}
+
+function block(g,x,y,s,p){
+  g.fillStyle=COL[p];g.fillRect(x+1,y+1,s-2,s-2);
+  g.fillStyle='#ffffff40';g.fillRect(x+1,y+1,s-2,s*0.18);
+  if(p==='B'){g.font=(s*0.75)+'px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText('💣',x+s/2,y+s/2)}
+}
+function layout(){
+  const w=$('boardwrap'), px=Math.max(100,Math.min(w.clientWidth,w.clientHeight)), d=devicePixelRatio||1;
+  cell=px/N;cv.style.width=cv.style.height=px+'px';cv.width=cv.height=px*d;cx.setTransform(d,0,0,d,0,0);draw();
+}
+function drawBoard(){
+  cx.clearRect(0,0,cell*N,cell*N);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    cx.fillStyle=inside(y,x)?'#2a2f45':'#191c28';cx.fillRect(x*cell+1,y*cell+1,cell-2,cell-2);
+    if(S.g[y][x])block(cx,x*cell,y*cell,cell,S.g[y][x]);
+  }
+  cx.strokeStyle='#fff';cx.lineWidth=3;cx.strokeRect(S.b.l*cell+1.5,S.b.t*cell+1.5,size()*cell-3,(S.b.b-S.b.t)*cell-3);
+  const p=S.tray[sel];
+  if(p&&hover){
+    const ok=fits(p,hover.r,hover.c);cx.globalAlpha=ok?0.6:0.25;
+    cells(p,hover.r,hover.c).forEach(([y,x])=>block(cx,x*cell,y*cell,cell,p[0]));
+    if(p==='B'&&ok){cx.fillStyle='#ff6b6b';cx.fillRect((hover.c-1)*cell,(hover.r-1)*cell,cell*3,cell*3)}
+    cx.globalAlpha=1;
+  }
+}
+function drawInfo(){
+  const sub=S.stage===1?`あと<b>${L().goal-S.count}</b>個壊すと${size()>N-L().shrinks?'縮む':'クリア'}`
+    :size()>L().min?`<b>${Math.ceil(S.time)}</b>秒で縮む`:'最小サイズ';
+  $('info').innerHTML=`${L().name}・ステージ${S.stage}<br>消した数 <b>${S.score}</b><br>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||'最高 '+getBest()}`;
+  $('over').style.display=S.over?'flex':'none';
+  $('menu').style.display=S.lv?'none':'flex';
+  $('msg').textContent=`ゲームオーバー　消した数 ${S.score}個`;
+}
+function drawTray(){
+  [...$('tray').children].forEach((el,i)=>{
+    el.classList.toggle('sel',i===sel);
+    const c=el.firstChild,g=c.getContext('2d'),p=S.tray[i];
+    if(!p){c.width=c.height=0;return}
+    const m=shape(p),s=Math.max(8,Math.floor(Math.min((el.clientWidth-12)/4,(el.clientHeight-12)/Math.max(3,m.length))));
+    c.width=m[0].length*s;c.height=m.length*s;
+    cells(p,0,0).forEach(([y,x])=>block(g,x*s,y*s,s,p[0]));
+  });
+}
+function draw(){drawBoard();drawInfo();drawTray()}
+
+function aim(e){
+  const p=S.tray[sel];if(!p)return null;
+  const rc=cv.getBoundingClientRect(), lift=e.pointerType==='touch'?cell*1.5:0;
+  const x=e.clientX-rc.left, y=e.clientY-rc.top-lift;
+  if(x<0||x>rc.width||y<-cell||y>rc.height)return null;
+  const m=shape(p);
+  return{r:Math.round(y/cell-m.length/2),c:Math.round(x/cell-m[0].length/2)};
+}
+let dragging=false;
+for(let i=0;i<3;i++){
+  const d=document.createElement('div');d.className='slot';d.appendChild(document.createElement('canvas'));
+  d.addEventListener('pointerdown',e=>{if(!S.tray[i])return;e.preventDefault();d.releasePointerCapture?.(e.pointerId);sel=i;dragging=true;hover=null;draw()});
+  $('tray').appendChild(d);
+}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.releasePointerCapture?.(e.pointerId);dragging=true;hover=aim(e);drawBoard()});
+addEventListener('pointermove',e=>{if(dragging){hover=aim(e);drawBoard()}});
+addEventListener('pointerup',e=>{if(!dragging)return;dragging=false;const h=aim(e);hover=null;if(h)place(sel,h.r,h.c);drawBoard()});
+addEventListener('pointercancel',()=>{dragging=false;hover=null;drawBoard()});
+
+let last=Date.now();
+setInterval(()=>{
+  const now=Date.now(),dt=Math.min(0.5,(now-last)/1000);last=now;
+  if(!S||!S.lv||S.over||S.stage!==2||document.hidden||size()<=L().min)return;
+  S.time-=dt;
+  if(S.time<=0){shrink();S.time=L().sec;S.note='枠が縮んだ！';check();draw()}else drawInfo();
+},200);
+
+function begin(lv){S=fresh(lv);deal();sel=-1;draw()}
+$('reset').onclick=()=>begin(null);
+$('again').onclick=()=>begin(S.lv);
+$('back').onclick=()=>begin(null);
+document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>begin(b.dataset.lv));
+function start(d){S=d&&d.g&&'lv' in d?d:fresh(null);if(!S.tray.length)deal();layout()}
+addEventListener('resize',layout);
+window.claude?.hot?.snapshot(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+<script>
+(function(){
+  const installBtn = document.getElementById('installBtn');
+  const installPanel = document.getElementById('installPanel');
+  const installSteps = document.getElementById('installSteps');
+  const installNote = document.getElementById('installNote');
+  const installClose = document.getElementById('installClose');
+  const startPanel = document.getElementById('menu'); // 案内表示時に隠す元パネル
+
+  // Service Worker登録（https:// or localhost のみ）
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(err => {
+        console.warn('Service worker registration failed:', err);
+      });
+    });
+  }
+
+  const ua = navigator.userAgent;
+  const isIOS = /iPad|iPhone|iPod/.test(ua)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(ua);
+  // iOS上でSafari本体かどうかの判定。Chrome/Firefox for iOSはSafariのUAを含むため、
+  // 別ブラウザのUA文字列（CriOS/FxiOS/EdgiOS/OPiOS）を除外して判定する。
+  const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+  let framed = false;
+  try { framed = window.self !== window.top; } catch(e) { framed = true; }
+
+  const standalone = window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true;
+  if(standalone) installBtn.classList.remove('show');
+
+  // Chrome / Edge / Android: ネイティブのインストールダイアログ
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+  });
+
+  function li(html){
+    const el = document.createElement('li');
+    el.innerHTML = html;
+    return el;
+  }
+
+  function openGuide(){
+    installSteps.innerHTML = '';
+    let note;
+    if(framed){
+      installSteps.appendChild(li('このプレビューは埋め込み表示のため、追加できません。'));
+      installSteps.appendChild(li('公開したURLをブラウザの新しいタブで開いてください。'));
+      installSteps.appendChild(li('そのページで再度このボタンを押すと追加できます。'));
+      note = '';
+    } else if(isIOS){
+      installSteps.appendChild(li('下部の<b>共有ボタン</b>（□に↑）をタップ'));
+      installSteps.appendChild(li('メニューを下にスクロールして<b>「ホーム画面に追加」</b>を選択'));
+      installSteps.appendChild(li('右上の<b>「追加」</b>をタップで完了'));
+      // iOSはSafari以外のブラウザだとホーム画面への追加が機能しない（日本を含むEU圏外は特に）。
+      // 案内だけ出して実際には追加できない、という事態を避けるため必ずこの分岐を入れる。
+      note = isSafari
+        ? 'ホーム画面から起動すると、全画面かつオフラインでも遊べます。'
+        : 'この機能は <b>Safari</b> でのみ使えます。Safari で開き直してください。';
+    } else if(isAndroid){
+      installSteps.appendChild(li('右上の<b>メニュー（⋮）</b>をタップ'));
+      installSteps.appendChild(li('<b>「アプリをインストール」</b>または<b>「ホーム画面に追加」</b>を選択'));
+      installSteps.appendChild(li('確認画面で<b>「インストール」</b>をタップ'));
+      note = 'メニューに項目が出ない場合、そのブラウザは非対応です。Chrome をお試しください。';
+    } else {
+      installSteps.appendChild(li('アドレスバー右端の<b>インストールアイコン</b>をクリック'));
+      installSteps.appendChild(li('または<b>メニュー → アプリをインストール</b>を選択'));
+      note = '対応していないブラウザでは、この操作は表示されません。';
+    }
+    installNote.innerHTML = note;
+    startPanel.classList.remove('show');
+    installPanel.classList.add('show');
+  }
+
+  installBtn.addEventListener('pointerdown', async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if(deferredPrompt){
+      deferredPrompt.prompt();
+      try{
+        const {outcome} = await deferredPrompt.userChoice;
+        if(outcome === 'accepted') installBtn.classList.remove('show');
+      }catch(e){ /* ダイアログを閉じた */ }
+      deferredPrompt = null;
+      return;
+    }
+    openGuide();
+  });
+
+  installClose.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    installPanel.classList.remove('show');
+    startPanel.classList.add('show');
+  });
+
+  window.addEventListener('appinstalled', () => {
+    installBtn.classList.remove('show');
+    installPanel.classList.remove('show');
+  });
+})();
+</script>
+</body>
+</html>
