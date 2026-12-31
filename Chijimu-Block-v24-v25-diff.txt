@@ -1,0 +1,63 @@
+--- v24/index.html
++++ v25/index.html
+@@ -71,7 +71,7 @@
+  </div>
+ </div>
+ <canvas id="fw"></canvas>
+-<div id="over"><div id="msg"></div><button id="next">次のステージへ</button><button id="again">もう一度</button><button id="back">レベル選択</button></div>
++<div id="over"><div id="msg"></div><button id="again">もう一度</button><button id="back">レベル選択</button></div>
+ <div id="menu" class="show"><h1>ちぢむブロック</h1><div id="ver"></div><div id="levels"><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button></div><div id="stages" hidden><div id="lvname"></div><button data-st="1">ステージ1　縮むパズル</button><button data-st="2">ステージ2　ノルマに挑戦</button><button data-st="3">ステージ3　300秒アタック</button><button data-st="4">ステージ4　エンドレス</button><button id="lvback">もどる</button></div><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><div id="fsNote"></div></div>
+ <div class="panel" id="installPanel">
+   <div class="install-title">＋ ホーム画面に追加する</div>
+@@ -82,7 +82,7 @@
+ </div>
+ <script>
+ const N=10;
+-const VER='v24';
++const VER='v25';
+ const ATTACK=300; // ステージ3の秒数
+ const HOLD=60; // ステージ2の1サイズの秒数
+ const HOLD10=120; // 最初の10×10は空から始まるので長め
+@@ -330,11 +330,10 @@
+   $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br><span style="display:block;border-top:1px solid #343a52">${sub}</span>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||bestText()}`;
+   $('over').style.display=S.over&&!fall?'flex':'none';
+   $('menu').style.display=S.lv?'none':'flex';
+-  $('next').style.display=S.clear&&S.stage<4?'':'none';
+   const title=S.clear?(S.stage===3?'🎉 終了！':'🎉 クリア！'):S.missed?'時間切れ！ ゲームオーバー':'ゲームオーバー';
+   const result=S.stage===4?`壊したブロック ${S.score}個<br>消した列 ${S.lines}列<br>${bestText()}`
+     :S.stage===3?`消した列 ${S.lines}列<br>壊した数 ${S.score}個<br>${bestText()}`
+-    :`${S.clear?`タイム ${clock(S.elapsed)}<br>`:''}壊した数 ${S.score}個${S.stage===2&&S.prev?`<br>ステージ1＋2で ${S.prev+S.score}個`:''}<br>${bestText()}`;
++    :`${S.clear?`タイム ${clock(S.elapsed)}<br>`:''}壊した数 ${S.score}個<br>${bestText()}`;
+   $('msg').innerHTML=`${title}<br>${result}`;
+ }
+ function drawTray(){
+@@ -386,18 +385,17 @@
+   }else drawInfo();
+ },200);
+ 
+-function begin(lv,stage=1,prev=0){fall=null;stopFireworks();disarm();S=fresh(lv,stage);S.prev=prev;deal();sel=-1;if(!lv)showLevels();draw()}
++function begin(lv,stage=1){fall=null;stopFireworks();disarm();S=fresh(lv,stage);deal();sel=-1;if(!lv)showLevels();draw()}
+ let picked=null;
+ function showLevels(){picked=null;$('levels').style.display='';$('stages').hidden=true}
+ let armed=0;
+ function disarm(){clearTimeout(armed);armed=0;$('retry').textContent='リセット'}
+ $('retry').onclick=()=>{
+-  if(armed)return begin(S.lv,S.stage,S.prev);
++  if(armed)return begin(S.lv,S.stage);
+   $('retry').textContent='もう一度押す';armed=setTimeout(disarm,2000);
+ };
+ $('reset').onclick=()=>begin(null);
+-$('again').onclick=()=>begin(S.lv,S.stage,S.prev);
+-$('next').onclick=()=>begin(S.lv,S.stage+1,S.stage===1?S.score:0);
++$('again').onclick=()=>begin(S.lv,S.stage);
+ $('back').onclick=()=>begin(null);
+ document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{picked=b.dataset.lv;$('lvname').textContent=LV[picked].name;$('levels').style.display='none';$('stages').hidden=false});
+ document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>begin(picked,+b.dataset.st));
+--- v24/sw.js
++++ v25/sw.js
+@@ -1,4 +1,4 @@
+-const CACHE='chijimu-v24';
++const CACHE='chijimu-v25';
+ const ASSETS=["./", "index.html", "manifest.webmanifest", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/favicon-64.png", "icons/icon-128.png", "icons/icon-144.png", "icons/icon-152.png", "icons/icon-168.png", "icons/icon-192.png", "icons/icon-256.png", "icons/icon-384.png", "icons/icon-48.png", "icons/icon-512.png", "icons/icon-72.png", "icons/icon-96.png", "icons/icon-maskable-192.png", "icons/icon-maskable-512.png", "icons/social-1024x512.png"];
+ self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>Promise.allSettled(ASSETS.map(a=>c.add(a)))).then(()=>self.skipWaiting()))});
+ self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('chijimu-')&&x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
