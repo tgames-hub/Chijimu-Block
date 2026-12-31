@@ -64,8 +64,9 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
-const VER='v17';
-const HOLD=60; // ステージ2は、どの大きさでもこの秒数
+const VER='v18';
+const HOLD=60; // ステージ2の1サイズの秒数
+const HOLD10=120; // 最初の10×10は空から始まるので長め
 const QUOTA={10:5,9:4,8:4,7:3,6:3,5:2}; // その秒数の間に消す列の数（枠の大きさごと）
 const need=()=>Math.max(0,QUOTA[size()]-(S.lines||0));
 const LV={
@@ -144,7 +145,7 @@ function place(i,r,c){
     while(S.stage===1&&S.count>=L().goals[S.shr]){
       S.count-=L().goals[S.shr];
       if(S.shr<L().goals.length-1){shrink();S.note='枠が縮んだ！'}
-      else{S.stage=2;S.g=emptyBoard();S.b={t:0,l:0,b:N,r:N};S.shr=0;S.time=HOLD;S.wait=N;S.lines=0;deal();S.note='ステージ2！ 早く置かないとお邪魔が出るよ'}
+      else{S.stage=2;S.g=emptyBoard();S.b={t:0,l:0,b:N,r:N};S.shr=0;S.time=HOLD10;S.wait=N;S.lines=0;deal();S.note='ステージ2！ 早く置かないとお邪魔が出るよ'}
     }
   }
   if(S.tray.every(v=>!v))deal();
