@@ -54,7 +54,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
  </div>
 </div>
 <div id="over"><div id="msg"></div><button id="again">もう一度</button><button id="back">レベル選択</button></div>
-<div id="menu" class="show"><h1>ちぢむブロック</h1><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><div id="fsNote"></div></div>
+<div id="menu" class="show"><h1>ちぢむブロック</h1><div id="ver"></div><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><div id="fsNote"></div></div>
 <div class="panel" id="installPanel">
   <div class="install-title">＋ ホーム画面に追加する</div>
   <ol class="steps" id="installSteps"></ol>
@@ -64,6 +64,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
+const VER='v8';
 const LV={
   easy:{name:'かんたん',goal:100,shrinks:1,bomb:30,bombMin:20,sec:45,min:7},
   normal:{name:'ふつう',goal:100,shrinks:2,bomb:50,bombMin:30,sec:30,min:6},
@@ -74,6 +75,7 @@ const SHAPES={I:[[1,1,1,1]],O:[[1,1],[1,1]],T:[[1,1,1],[0,1,0]],S:[[0,1,1],[1,1,
 const COL={I:'#e53935',O:'#fdd835',T:'#a044d9',S:'#2eab3a',Z:'#8d5a3b',J:'#1e5bff',L:'#ff8500',B:'#000000',Q:'#eceff1'};
 const $=id=>document.getElementById(id), cv=$('cv'), cx=cv.getContext('2d');
 let S, sel=-1, hover=null, cell=30;
+$('ver').textContent='バージョン '+VER;
 const bestKey=()=>'chijimu-best3-'+S.lv;
 function getBest(){try{return +localStorage.getItem(bestKey())||0}catch(e){return 0}}
 
@@ -171,16 +173,24 @@ function drawBoard(){
   });
   const p=S.tray[sel];
   if(p&&hover){
-    const ok=fits(p,hover.r,hover.c);cx.globalAlpha=ok?0.6:0.25;
-    cells(p,hover.r,hover.c).forEach(([y,x])=>block(cx,x*cell,y*cell,cell,p[0]));
-    if(p==='B'&&ok){cx.fillStyle='#ff6b6b';cx.fillRect((hover.c-1)*cell,(hover.r-1)*cell,cell*3,cell*3)}
+    const ok=fits(p,hover.r,hover.c), cs=cells(p,hover.r,hover.c);
+    if(p==='B'){cx.globalAlpha=0.45;cx.fillStyle='#ff6b6b';cx.fillRect((hover.c-1)*cell,(hover.r-1)*cell,cell*3,cell*3)}
+    cx.globalAlpha=0.9;
+    cs.forEach(([y,x])=>block(cx,x*cell,y*cell,cell,p[0]));
+    cx.globalAlpha=1;
+    cs.forEach(([y,x])=>{
+      const hit=p!=='B'&&(!inside(y,x)||S.g[y][x]);
+      if(hit){cx.fillStyle='#ff174499';cx.fillRect(x*cell+1,y*cell+1,cell-2,cell-2)}
+      cx.strokeStyle=ok?'#fff':'#ff1744';cx.lineWidth=3;cx.strokeRect(x*cell+2,y*cell+2,cell-4,cell-4);
+      if(hit){cx.strokeStyle='#fff';cx.beginPath();cx.moveTo((x+0.25)*cell,(y+0.25)*cell);cx.lineTo((x+0.75)*cell,(y+0.75)*cell);cx.moveTo((x+0.75)*cell,(y+0.25)*cell);cx.lineTo((x+0.25)*cell,(y+0.75)*cell);cx.stroke()}
+    });
     cx.globalAlpha=1;
   }
 }
 function drawInfo(){
   const sub=S.stage===1?`あと<b>${L().goal-S.count}</b>個壊すと${size()>N-L().shrinks?'縮む':'クリア'}`
     :size()>L().min?`<b>${Math.ceil(S.time)}</b>秒で縮む`:'最小サイズ';
-  $('info').innerHTML=`${L().name}・ステージ${S.stage}<br>消した数 <b>${S.score}</b><br>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||'最高 '+getBest()}`;
+  $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br>消した数 <b>${S.score}</b><br>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||'最高 '+getBest()}`;
   $('over').style.display=S.over&&!fall?'flex':'none';
   $('menu').style.display=S.lv?'none':'flex';
   $('msg').textContent=`ゲームオーバー　消した数 ${S.score}個`;
@@ -199,11 +209,14 @@ function draw(){drawBoard();drawInfo();drawTray()}
 
 function aim(e){
   const p=S.tray[sel];if(!p)return null;
-  const rc=cv.getBoundingClientRect(), lift=e.pointerType==='touch'?cell*1.5:0;
+  const rc=cv.getBoundingClientRect(), lift=e.pointerType==='touch'?Math.min(cell*1.5,Math.max(0,rc.bottom-e.clientY)*0.5):0;
   const x=e.clientX-rc.left, y=e.clientY-rc.top-lift;
   if(x<0||x>rc.width||y<-cell||y>rc.height)return null;
   const m=shape(p);
-  return{r:Math.round(y/cell-m.length/2),c:Math.round(x/cell-m[0].length/2)};
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const r=Math.round(y/cell-m.length/2),c=Math.round(x/cell-m[0].length/2);
+  if(p==='B')return{r:clamp(r,S.b.t,S.b.b-1),c:clamp(c,S.b.l,S.b.r-1)};
+  return{r:clamp(r,S.b.t,S.b.b-m.length),c:clamp(c,S.b.l,S.b.r-m[0].length)};
 }
 let dragging=false;
 for(let i=0;i<3;i++){
