@@ -64,7 +64,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
-const VER='v19';
+const VER='v20';
 const HOLD=60; // ステージ2の1サイズの秒数
 const HOLD10=120; // 最初の10×10は空から始まるので長め
 const holdFor=()=>size()===9?90:HOLD; // 縮んだ後の秒数
@@ -86,11 +86,44 @@ function getBest(){try{return +localStorage.getItem(bestKey())||0}catch(e){retur
 
 function emptyBoard(){return Array.from({length:N},()=>Array(N).fill(null))}
 function fresh(lv){return{lv,g:emptyBoard(),b:{t:0,l:0,b:N,r:N},tray:[],score:0,next:lv?LV[lv].bomb:0,stage:1,count:0,shr:0,time:HOLD,wait:N,over:false,note:''}}
+// レベルごとの出やすさ（書いていない形は1）
+const WEIGHT={easy:{I:2,O:2,S:0.5,Z:0.5},normal:{},hard:{S:2,Z:2}};
+function pick(list){
+  const w=list.map(p=>(WEIGHT[S.lv]||{})[p[0]]??1);
+  let n=Math.random()*w.reduce((a,b)=>a+b,0);
+  return list.findIndex((_,i)=>(n-=w[i])<0);
+}
+// 今の盤面で置ける（lineなら、置くと列がそろう）形と向きの一覧
+function options(line){
+  const out=[];
+  for(const k of 'IOTSZJL')for(let n=0;n<4;n++){
+    const p=k+n;let ok=false;
+    for(let r=S.b.t;r<S.b.b&&!ok;r++)for(let c=S.b.l;c<S.b.r&&!ok;c++){
+      if(!fits(p,r,c))continue;
+      if(!line){ok=true;break}
+      const cs=cells(p,r,c);cs.forEach(([y,x])=>S.g[y][x]=k);ok=countLines()>0;cs.forEach(([y,x])=>S.g[y][x]=null);
+    }
+    if(ok)out.push(p);
+  }
+  return out;
+}
 function deal(){
   const k=[...'IOTSZJL'];
-  S.tray=[0,1,2].map(()=>k.splice(Math.random()*k.length|0,1)[0]+(Math.random()*4|0));
-  if(Math.random()<0.1) S.tray[Math.random()*3|0]='Q';
-  if(S.lv&&S.score>=S.next){S.tray[Math.random()*3|0]='B';S.next+=interval()}
+  S.tray=[0,1,2].map(()=>k.splice(pick(k),1)[0]+(Math.random()*4|0));
+  // かんたん：列がそろう形を1個。ふつう：置ける形を1個。むずかしい：手助けなし
+  let help=-1;
+  if(S.lv&&S.lv!=='hard'){
+    let list=S.lv==='easy'?options(true):[];
+    if(!list.length&&!S.tray.some(canPlace))list=options(false);
+    if(list.length){
+      const p=list[pick(list)],same=S.tray.findIndex(q=>q[0]===p[0]);
+      help=same>=0?same:Math.random()*3|0;S.tray[help]=p;
+    }else help=S.tray.findIndex(canPlace);
+  }
+  // 3×3と爆弾は、手助けの1個を上書きしない
+  const slot=()=>{const f=[0,1,2].filter(i=>i!==help);return f[Math.random()*f.length|0]};
+  if(Math.random()<0.1) S.tray[slot()]='Q';
+  if(S.lv&&S.score>=S.next){let i=slot();if(S.tray[i]==='Q')i=[0,1,2].find(j=>j!==help&&j!==i);S.tray[i]='B';S.next+=interval()}
 }
 const size=()=>S.b.r-S.b.l;
 function inside(r,c){return r>=S.b.t&&r<S.b.b&&c>=S.b.l&&c<S.b.r}
