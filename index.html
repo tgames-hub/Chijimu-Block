@@ -64,7 +64,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
-const VER='v9';
+const VER='v10';
 const LV={
   easy:{name:'かんたん',goals:[100,80],bomb:30,bombMin:20,sec:45,min:7},
   normal:{name:'ふつう',goals:[100,80,60],bomb:50,bombMin:30,sec:30,min:6},
@@ -188,9 +188,11 @@ function drawBoard(){
   }
 }
 function drawInfo(){
-  const sub=S.stage===1?`あと<b>${L().goals[S.shr]-S.count}</b>個壊すと${S.shr<L().goals.length-1?'縮む':'クリア'}`
-    :size()>L().min?`<b>${Math.ceil(S.time)}</b>秒で縮む`:'最小サイズ';
-  $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br>消した数 <b>${S.score}</b><br>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||'最高 '+getBest()}`;
+  const next=`${size()-1}×${size()-1}`;
+  const sub=S.stage===1
+    ?`${S.shr<L().goals.length-1?next+'まで':'クリアまで'} あと<b>${L().goals[S.shr]-S.count}</b>個`
+    :size()>L().min?`${next}まで あと<b>${Math.ceil(S.time)}</b>秒`:'最小サイズ';
+  $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br><span style="display:block;border-bottom:1px solid #343a52">合計 <b>${S.score}</b>個</span>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||'最高 '+getBest()}`;
   $('over').style.display=S.over&&!fall?'flex':'none';
   $('menu').style.display=S.lv?'none':'flex';
   $('msg').textContent=`ゲームオーバー　消した数 ${S.score}個`;
