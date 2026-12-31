@@ -64,9 +64,10 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
-const VER='v18';
+const VER='v19';
 const HOLD=60; // ステージ2の1サイズの秒数
 const HOLD10=120; // 最初の10×10は空から始まるので長め
+const holdFor=()=>size()===9?90:HOLD; // 縮んだ後の秒数
 const QUOTA={10:5,9:4,8:4,7:3,6:3,5:2}; // その秒数の間に消す列の数（枠の大きさごと）
 const need=()=>Math.max(0,QUOTA[size()]-(S.lines||0));
 const LV={
@@ -271,7 +272,7 @@ setInterval(()=>{
   if(S.time<=0){
     if(need()>0){S.over=true;S.missed=true;dragging=false;hover=null;saveBest();collapse();draw();return}
     if(size()<=L().min){S.clear=S.over=true;dragging=false;hover=null;saveBest();draw();return}
-    shrink();S.time=HOLD;S.wait=size();S.lines=0;
+    shrink();S.time=holdFor();S.wait=size();S.lines=0;
     S.note=size()<=L().min?`最小！${QUOTA[size()]}列消せばクリア`:'枠が縮んだ！';check();draw();
   }else if(S.wait<=0){
     addObstacle();S.wait=size();S.note='お邪魔ブロック！';check();draw();
