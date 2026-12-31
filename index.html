@@ -64,7 +64,8 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
-const VER='v10';
+const VER='v11';
+const HOLD=60; // 最小の枠でこの秒数耐えたらクリア
 const LV={
   easy:{name:'かんたん',goals:[100,80],bomb:30,bombMin:20,sec:45,min:7},
   normal:{name:'ふつう',goals:[100,80,60],bomb:50,bombMin:30,sec:30,min:6},
@@ -147,8 +148,9 @@ function check(){
   if(S.tray.some(p=>p&&canPlace(p)))return;
   S.over=true;
   collapse();
-  if(S.score>getBest()){try{localStorage.setItem(bestKey(),S.score)}catch(e){}}
+  saveBest();
 }
+function saveBest(){if(S.score>getBest()){try{localStorage.setItem(bestKey(),S.score)}catch(e){}}}
 
 function block(g,x,y,s,p){
   g.fillStyle=COL[p];g.fillRect(x+1,y+1,s-2,s-2);
@@ -163,7 +165,7 @@ function drawBoard(){
   cx.clearRect(0,0,cell*N,cell*N);
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){
     cx.fillStyle=inside(y,x)?'#2a2f45':'#191c28';cx.fillRect(x*cell+1,y*cell+1,cell-2,cell-2);
-    if(S.g[y][x]&&!S.over)block(cx,x*cell,y*cell,cell,S.g[y][x]);
+    if(S.g[y][x]&&(!S.over||S.clear))block(cx,x*cell,y*cell,cell,S.g[y][x]);
   }
   cx.strokeStyle='#fff';cx.lineWidth=3;cx.strokeRect(S.b.l*cell+1.5,S.b.t*cell+1.5,size()*cell-3,(S.b.b-S.b.t)*cell-3);
   if(fall)fall.parts.forEach(q=>{
@@ -191,11 +193,11 @@ function drawInfo(){
   const next=`${size()-1}×${size()-1}`;
   const sub=S.stage===1
     ?`${S.shr<L().goals.length-1?next+'まで':'クリアまで'} あと<b>${L().goals[S.shr]-S.count}</b>個`
-    :size()>L().min?`${next}まで あと<b>${Math.ceil(S.time)}</b>秒`:'最小サイズ';
+    :`${size()>L().min?next+'まで':'クリアまで'} あと<b>${Math.max(0,Math.ceil(S.time))}</b>秒`;
   $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br><span style="display:block;border-bottom:1px solid #343a52">合計 <b>${S.score}</b>個</span>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||'最高 '+getBest()}`;
   $('over').style.display=S.over&&!fall?'flex':'none';
   $('menu').style.display=S.lv?'none':'flex';
-  $('msg').textContent=`ゲームオーバー　消した数 ${S.score}個`;
+  $('msg').textContent=S.clear?`🎉 クリア！　合計 ${S.score}個`:`ゲームオーバー　消した数 ${S.score}個`;
 }
 function drawTray(){
   [...$('tray').children].forEach((el,i)=>{
@@ -234,9 +236,12 @@ addEventListener('pointercancel',()=>{dragging=false;hover=null;drawBoard()});
 let last=Date.now();
 setInterval(()=>{
   const now=Date.now(),dt=Math.min(0.5,(now-last)/1000);last=now;
-  if(!S||!S.lv||S.over||S.stage!==2||document.hidden||size()<=L().min)return;
+  if(!S||!S.lv||S.over||S.stage!==2||document.hidden)return;
   S.time-=dt;
-  if(S.time<=0){shrink();S.time=L().sec;S.note='枠が縮んだ！';check();draw()}else drawInfo();
+  if(S.time>0)return drawInfo();
+  if(size()<=L().min){S.clear=S.over=true;dragging=false;hover=null;saveBest();draw();return}
+  shrink();S.time=size()<=L().min?HOLD:L().sec;
+  S.note=size()<=L().min?`最小！${HOLD}秒耐えればクリア`:'枠が縮んだ！';check();draw();
 },200);
 
 function begin(lv){fall=null;disarm();S=fresh(lv);deal();sel=-1;draw()}
