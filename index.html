@@ -57,6 +57,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 #menu button[data-st="1"]{background:#b54800}
 #menu button[data-st="2"]{background:#7b1fa2}
 #menu button[data-st="3"]{background:#00796b}
+#menu button[data-st="4"]{background:#ad1457}
 #menu #lvback,#menu .fs,#menu #installBtn{background:transparent;border:2px solid #777f99}
 </style>
 </head>
@@ -71,7 +72,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <canvas id="fw"></canvas>
 <div id="over"><div id="msg"></div><button id="next">次のステージへ</button><button id="again">もう一度</button><button id="back">レベル選択</button></div>
-<div id="menu" class="show"><h1>ちぢむブロック</h1><div id="ver"></div><div id="levels"><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button></div><div id="stages" hidden><div id="lvname"></div><button data-st="1">ステージ1　縮むパズル</button><button data-st="2">ステージ2　ノルマに挑戦</button><button data-st="3">ステージ3　300秒アタック</button><button id="lvback">もどる</button></div><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><div id="fsNote"></div></div>
+<div id="menu" class="show"><h1>ちぢむブロック</h1><div id="ver"></div><div id="levels"><button data-lv="easy">かんたん</button><button data-lv="normal">ふつう</button><button data-lv="hard">むずかしい</button></div><div id="stages" hidden><div id="lvname"></div><button data-st="1">ステージ1　縮むパズル</button><button data-st="2">ステージ2　ノルマに挑戦</button><button data-st="3">ステージ3　300秒アタック</button><button data-st="4">ステージ4　エンドレス</button><button id="lvback">もどる</button></div><button class="install show" id="installBtn">＋ ホーム画面に追加</button><button class="fs">全画面</button><div id="fsNote"></div></div>
 <div class="panel" id="installPanel">
   <div class="install-title">＋ ホーム画面に追加する</div>
   <ol class="steps" id="installSteps"></ol>
@@ -81,7 +82,7 @@ button{font:inherit;color:#eef;background:#343a52;border:0;border-radius:8px;pad
 </div>
 <script>
 const N=10;
-const VER='v22';
+const VER='v23';
 const ATTACK=300; // ステージ3の秒数
 const HOLD=60; // ステージ2の1サイズの秒数
 const HOLD10=120; // 最初の10×10は空から始まるので長め
@@ -102,7 +103,7 @@ $('ver').textContent='バージョン '+VER;
 const bestKey=()=>`chijimu-v21-${S.lv}-${S.stage}`;
 function getBest(){try{return +localStorage.getItem(bestKey())||0}catch(e){return 0}}
 const clock=t=>{const d=Math.round(t*10);return `${d/600|0}分${((d%600)/10).toFixed(1)}秒`};
-const bestText=()=>{const v=getBest();return S.stage===3?`最高 ${v}列`:v?`最短 ${clock(v)}`:'記録なし'};
+const bestText=()=>{const v=getBest();return S.stage===4?`最高 ${v}個`:S.stage===3?`最高 ${v}列`:v?`最短 ${clock(v)}`:'記録なし'};
 
 function emptyBoard(){return Array.from({length:N},()=>Array(N).fill(null))}
 function fresh(lv,stage=1){return{lv,g:emptyBoard(),b:{t:0,l:0,b:N,r:N},tray:[],score:0,next:lv?LV[lv].bomb:0,stage,count:0,shr:0,time:stage===3?ATTACK:HOLD10,wait:N,lines:0,elapsed:0,over:false,note:''}}
@@ -206,6 +207,7 @@ function place(i,r,c){
     shrink();S.time=holdFor();S.wait=size();S.lines=0;
     S.note=`ノルマ達成！ ${size()}×${size()}へ`;
   }
+  if(S.stage===4)saveBest();
   if(S.tray.every(v=>!v))deal();
   check();draw();
 }
@@ -235,8 +237,8 @@ function check(){
 }
 function saveBest(){
   // ステージ3は列数が多いほど、1と2はクリアが早いほど良い記録
-  const v=S.stage===3?S.lines:S.clear?Math.round(S.elapsed*10)/10:0, old=getBest();
-  if(v&&(S.stage===3?v>old:!old||v<old)){try{localStorage.setItem(bestKey(),v)}catch(e){}}
+  const v=S.stage===4?S.score:S.stage===3?S.lines:S.clear?Math.round(S.elapsed*10)/10:0, old=getBest();
+  if(v&&(S.stage>2?v>old:!old||v<old)){try{localStorage.setItem(bestKey(),v)}catch(e){}}
 }
 function finish(){
   S.clear=S.over=true;dragging=false;hover=null;sel=-1;
@@ -320,13 +322,16 @@ function drawInfo(){
     ?`${S.shr<L().goals.length-1?next+'まで':'クリアまで'} あと<b>${S.clear?0:L().goals[S.shr]-S.count}</b>個<br>タイム ${clock(S.elapsed)}`
     :S.stage===2
     ?`残り<b>${left}</b>秒・あと<b>${need()}</b>列${warn}`
-    :`残り<b>${left}</b>秒・<b>${S.lines}</b>列${warn}`;
-  $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br><span style="display:block;border-bottom:1px solid #343a52">合計 <b>${S.score}</b>個</span>${sub}<br>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||bestText()}`;
+    :S.stage===3
+    ?`残り<b>${left}</b>秒・<b>${S.lines}</b>列${warn}`
+    :`ブロック <b>${S.score}</b>個<br>${S.lines}列`;
+  $('info').innerHTML=`${L().name}・ステージ${S.stage} <small style="opacity:.6">${VER}</small><br><span style="display:block;border-top:1px solid #343a52">${sub}</span>${S.score>=S.next?'次の3個に💣':`💣まであと ${S.next-S.score}個`}<br>${S.note||bestText()}`;
   $('over').style.display=S.over&&!fall?'flex':'none';
   $('menu').style.display=S.lv?'none':'flex';
-  $('next').style.display=S.clear&&S.stage<3?'':'none';
+  $('next').style.display=S.clear&&S.stage<4?'':'none';
   const title=S.clear?(S.stage===3?'🎉 終了！':'🎉 クリア！'):S.missed?'時間切れ！ ゲームオーバー':'ゲームオーバー';
-  const result=S.stage===3?`消した列 ${S.lines}列<br>壊した数 ${S.score}個<br>${bestText()}`
+  const result=S.stage===4?`壊したブロック ${S.score}個<br>消した列 ${S.lines}列<br>${bestText()}`
+    :S.stage===3?`消した列 ${S.lines}列<br>壊した数 ${S.score}個<br>${bestText()}`
     :`${S.clear?`タイム ${clock(S.elapsed)}<br>`:''}壊した数 ${S.score}個${S.stage===2&&S.prev?`<br>ステージ1＋2で ${S.prev+S.score}個`:''}<br>${bestText()}`;
   $('msg').innerHTML=`${title}<br>${result}`;
 }
@@ -369,7 +374,7 @@ setInterval(()=>{
   const now=Date.now(),dt=Math.min(0.5,(now-last)/1000);last=now;
   if(!S||!S.lv||S.over||document.hidden)return;
   S.elapsed+=dt;
-  if(S.stage===1)return drawInfo();
+  if(S.stage===1||S.stage===4)return drawInfo();
   S.time-=dt;S.wait=Math.min(S.wait??size(),size())-dt;
   if(S.time<=0){
     if(S.stage===3)return finish();
